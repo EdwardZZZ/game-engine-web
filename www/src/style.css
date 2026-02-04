@@ -1,0 +1,101 @@
+
+body {
+  margin: 0;
+  overflow: hidden;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  color: #ccc;
+  background: #111;
+}
+
+#editor-container {
+  display: flex;
+  height: 100vh;
+}
+
+#hierarchy {
+  width: 250px;
+  background: #222;
+  border-right: 1px solid #333;
+  display: flex;
+  flex-direction: column;
+}
+
+#hierarchy-header {
+  padding: 10px;
+  background: #333;
+  font-weight: bold;
+}
+
+#entity-list {
+  flex: 1;
+  overflow-y: auto;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.entity-item {
+  padding: 5px 10px;
+  cursor: pointer;
+}
+
+.entity-item:hover {
+  background: #333;
+}
+
+.entity-item.selected {
+  background: #3d7e9a;
+  color: white;
+}
+
+#scene-view {
+  flex: 1;
+  position: relative;
+}
+
+#game-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+#inspector {
+  width: 300px;
+  background: #222;
+  border-left: 1px solid #333;
+  padding: 10px;
+}
+
+.inspector-section {
+  margin-bottom: 20px;
+}
+
+.inspector-header {
+  font-weight: bold;
+  border-bottom: 1px solid #444;
+  padding-bottom: 5px;
+  margin-bottom: 10px;
+}
+
+.inspector-row {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 5px;
+}
+
+.inspector-row label {
+  width: 60px;
+}
+
+.inspector-input-group {
+  display: flex;
+  gap: 5px;
+}
+
+.inspector-input-group input {
+  width: 50px;
+  background: #333;
+  border: 1px solid #444;
+  color: #fff;
+  padding: 2px;
+}
