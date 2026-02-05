@@ -1,3 +1,4 @@
+
 export class Mesh {
     public vao: WebGLVertexArrayObject;
     public indexCount: number;
@@ -106,10 +107,60 @@ export class MeshManager {
         // Mesh 1: Sphere (Procedural)
         const sphereData = getSphereData(0.5, 32, 32);
         this.addMesh(1, sphereData.positions, sphereData.normals, sphereData.indices);
+
+        // Mesh 2: Cylinder (Procedural) - For Cue Stick
+        // Radius 0.05, Height 1.0 (Unit height, scale in engine)
+        const cylinderData = getCylinderData(0.5, 0.5, 1.0, 16); 
+        this.addMesh(2, cylinderData.positions, cylinderData.normals, cylinderData.indices);
     }
 }
 
 // ... (Primitive Generators remain the same)
+function getCylinderData(radiusTop: number, radiusBottom: number, height: number, radialSegments: number) {
+    const positions: number[] = [];
+    const normals: number[] = [];
+    const indices: number[] = [];
+
+    const halfHeight = height / 2;
+
+    // Generate torso
+    for (let y = 0; y <= 1; y++) {
+        const v = y;
+        const radius = v === 0 ? radiusTop : radiusBottom;
+        const py = v === 0 ? halfHeight : -halfHeight;
+
+        for (let x = 0; x <= radialSegments; x++) {
+            const u = x / radialSegments;
+            const theta = u * Math.PI * 2;
+
+            const px = radius * Math.sin(theta);
+            const pz = radius * Math.cos(theta);
+
+            positions.push(px, py, pz);
+            normals.push(Math.sin(theta), 0, Math.cos(theta));
+        }
+    }
+
+    // Indices for torso
+    for (let x = 0; x < radialSegments; x++) {
+        const p1 = x;
+        const p2 = x + 1;
+        const p3 = x + radialSegments + 1;
+        const p4 = x + radialSegments + 2;
+
+        indices.push(p1, p3, p2);
+        indices.push(p2, p3, p4);
+    }
+    
+    // Caps (simple fan for now, or just leave open? aim stick doesn't need caps strictly)
+    // Let's leave caps open for simplicity as it's just a visual stick.
+
+    return {
+        positions: new Float32Array(positions),
+        normals: new Float32Array(normals),
+        indices: new Uint16Array(indices)
+    };
+}
 function getCubeData() {
     // Non-indexed cube for sharp normals
     const positions: number[] = [];

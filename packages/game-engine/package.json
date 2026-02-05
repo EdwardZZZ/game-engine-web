@@ -1,0 +1,17 @@
+{
+  "name": "game-engine-sdk",
+  "version": "0.1.0",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc"
+  },
+  "dependencies": {
+    "gl-matrix": "^3.4.4",
+    "gltf-loader-ts": "^0.3.1",
+    "game-engine-web": "file:../../pkg"
+  },
+  "devDependencies": {
+    "typescript": "~5.6.2"
+  }
+}

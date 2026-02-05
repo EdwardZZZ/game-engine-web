@@ -1,4 +1,5 @@
-import { mat4, vec3 } from 'gl-matrix';
+
+import { mat4 } from 'gl-matrix';
 
 export class SkyboxRenderer {
     private gl: WebGL2RenderingContext;
@@ -13,7 +14,7 @@ export class SkyboxRenderer {
         this.texture = this.createTexture();
     }
 
-    render(viewProj: mat4) {
+    render(_viewProj: mat4) {
         const gl = this.gl;
         gl.useProgram(this.program);
 

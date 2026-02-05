@@ -1,38 +1,106 @@
-
 import { mat4, vec3 } from 'gl-matrix';
 import { GltfLoader } from 'gltf-loader-ts';
 import { MeshManager } from './mesh';
 import { SkyboxRenderer } from './skybox';
-
 export class Renderer3D {
-    private gl: WebGL2RenderingContext;
-    private program: WebGLProgram;
-    private shadowProgram: WebGLProgram;
-    private skyboxRenderer: SkyboxRenderer;
-    private meshManager: MeshManager;
-    private instanceBuffer: WebGLBuffer;
-    private staticInstanceBuffer: WebGLBuffer;
-    private staticCount = 0;
-    
-    // Shadow Map Resources
-    private shadowFBO: WebGLFramebuffer;
-    private shadowMap: WebGLTexture;
-    private shadowMapSize = 4096;
-
-    constructor(canvas: HTMLCanvasElement) {
+    constructor(canvas) {
+        Object.defineProperty(this, "gl", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "program", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "shadowProgram", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "skyboxRenderer", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "meshManager", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "instanceBuffer", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "staticInstanceBuffer", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "staticCount", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 0
+        });
+        // Shadow Map Resources
+        Object.defineProperty(this, "shadowFBO", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "shadowMap", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "shadowMapSize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 4096
+        });
+        Object.defineProperty(this, "cameraPos", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: vec3.fromValues(0, 2, 0)
+        });
+        Object.defineProperty(this, "cameraYaw", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: Math.PI
+        });
+        Object.defineProperty(this, "cameraPitch", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: -0.5
+        });
         const gl = canvas.getContext('webgl2');
-        if (!gl) throw new Error("WebGL2 not supported");
+        if (!gl)
+            throw new Error("WebGL2 not supported");
         this.gl = gl;
-
         this.program = this.createProgram(VS_SOURCE, FS_SOURCE);
         this.shadowProgram = this.createProgram(VS_SHADOW, FS_SHADOW);
         this.skyboxRenderer = new SkyboxRenderer(gl);
         this.meshManager = new MeshManager(gl);
-        this.instanceBuffer = gl.createBuffer()!;
-        this.staticInstanceBuffer = gl.createBuffer()!;
-        
+        this.instanceBuffer = gl.createBuffer();
+        this.staticInstanceBuffer = gl.createBuffer();
         // Setup Shadow Map
-        this.shadowMap = gl.createTexture()!;
+        this.shadowMap = gl.createTexture();
         gl.bindTexture(gl.TEXTURE_2D, this.shadowMap);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, this.shadowMapSize, this.shadowMapSize, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
@@ -40,50 +108,43 @@ export class Renderer3D {
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
-
-        this.shadowFBO = gl.createFramebuffer()!;
+        this.shadowFBO = gl.createFramebuffer();
         gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFBO);
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.shadowMap, 0);
         gl.drawBuffers([gl.NONE]);
         gl.readBuffer(gl.NONE);
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-
         gl.viewport(0, 0, canvas.width, canvas.height);
         gl.enable(gl.DEPTH_TEST);
         gl.clearColor(0.1, 0.1, 0.1, 1.0);
-
         this.loadModel();
     }
-
-    private async loadModel() {
+    async loadModel() {
         const loader = new GltfLoader();
         try {
             // RESTORE: Load Duck instead of Fox
             const asset = await loader.load('https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/master/2.0/Duck/glTF-Binary/Duck.glb');
             const gltf = asset.gltf;
-            const mesh = gltf.meshes![0];
+            const mesh = gltf.meshes[0];
             const prim = mesh.primitives[0];
-            const accessors = gltf.accessors!;
-            const bufferViews = gltf.bufferViews!;
-            const buffers = asset.glbData ? [asset.glbData] : []; 
-
-            const getAccessorData = (accessorIdx: number) => {
+            const accessors = gltf.accessors;
+            const bufferViews = gltf.bufferViews;
+            const buffers = asset.glbData ? [asset.glbData] : [];
+            const getAccessorData = (accessorIdx) => {
                 const accessor = accessors[accessorIdx];
-                const bufferView = bufferViews[accessor.bufferView!];
-                const buffer = buffers[bufferView.buffer] as unknown as Uint8Array; 
+                const bufferView = bufferViews[accessor.bufferView];
+                const buffer = buffers[bufferView.buffer];
                 const byteOffset = (bufferView.byteOffset || 0) + (accessor.byteOffset || 0);
                 const byteLength = accessor.count * getComponentSize(accessor.componentType) * getNumComponents(accessor.type);
                 return new Float32Array(buffer.buffer, buffer.byteOffset + byteOffset, byteLength / 4);
             };
-
-            const getIndexData = (accessorIdx: number) => {
+            const getIndexData = (accessorIdx) => {
                 const accessor = accessors[accessorIdx];
-                const bufferView = bufferViews[accessor.bufferView!];
-                const buffer = buffers[bufferView.buffer] as unknown as Uint8Array;
+                const bufferView = bufferViews[accessor.bufferView];
+                const buffer = buffers[bufferView.buffer];
                 const byteOffset = (bufferView.byteOffset || 0) + (accessor.byteOffset || 0);
                 return new Uint16Array(buffer.buffer, buffer.byteOffset + byteOffset, accessor.count);
             };
-
             if (prim.attributes.POSITION !== undefined && prim.attributes.NORMAL !== undefined) {
                 const pos = getAccessorData(prim.attributes.POSITION);
                 const norm = getAccessorData(prim.attributes.NORMAL);
@@ -91,38 +152,29 @@ export class Renderer3D {
                 if (prim.indices !== undefined) {
                     indices = getIndexData(prim.indices);
                 }
-                
                 // NO JOINTS/WEIGHTS for Duck
                 this.meshManager.addMesh(3, pos, norm, indices);
                 console.log("GLTF Duck Loaded & Parsed!");
             }
-        } catch (e) {
+        }
+        catch (e) {
             console.error("Failed to load GLTF", e);
         }
     }
-
-    public resize(width: number, height: number) {
+    resize(width, height) {
         this.gl.viewport(0, 0, width, height);
     }
-
-    public cameraPos = vec3.fromValues(0, 2, 0);
-    public cameraYaw = 0;
-    public cameraPitch = 0;
-
-    public updateCamera(dx: number, dy: number) {
+    updateCamera(dx, dy) {
         const sensitivity = 0.002;
         this.cameraYaw -= dx * sensitivity;
         this.cameraPitch -= dy * sensitivity;
-        this.cameraPitch = Math.max(-Math.PI/2 + 0.1, Math.min(Math.PI/2 - 0.1, this.cameraPitch));
+        this.cameraPitch = Math.max(-Math.PI / 2 + 0.1, Math.min(Math.PI / 2 - 0.1, this.cameraPitch));
     }
-
-    public update(_dt: number) {
+    update(_dt) {
         // No animation update needed for Duck
     }
-
-    public renderFromBuffers(staticData: Float32Array | null, dynamicData: Float32Array) {
+    renderFromBuffers(staticData, dynamicData) {
         const gl = this.gl;
-        
         // 1. Update Static Buffer if provided
         if (staticData && staticData.length > 0) {
             this.staticCount = staticData[0];
@@ -130,82 +182,71 @@ export class Renderer3D {
             gl.bindBuffer(gl.ARRAY_BUFFER, this.staticInstanceBuffer);
             gl.bufferData(gl.ARRAY_BUFFER, rawStatic, gl.STATIC_DRAW);
         }
-
         // 2. Parse Dynamic Data
         const dynamicCount = dynamicData[0];
-        // if (dynamicCount === 0 && this.staticCount === 0) return; // Allow rendering if only static exists? 
-        // Dynamic data has player pos at [1,2,3]
-        const playerPos = [dynamicData[1], dynamicData[2], dynamicData[3]];
-        const rawDynamic = dynamicData.subarray(4); // Skip count(1) + playerPos(3)
-        
+        // Metadata: Score(1), Charge(2), PlayerPos(3,4,5)
+        const score = dynamicData[1];
+        const charge = dynamicData[2];
+        const playerPos = [dynamicData[3], dynamicData[4], dynamicData[5]];
+        const rawDynamic = dynamicData.subarray(6); // Skip metadata
         gl.bindBuffer(gl.ARRAY_BUFFER, this.instanceBuffer);
         gl.bufferData(gl.ARRAY_BUFFER, rawDynamic, gl.DYNAMIC_DRAW);
-
         // 3. Prepare Globals
         const lightDir = vec3.normalize(vec3.create(), [0.5, 1.0, 0.3]);
         const lightPos = vec3.scale(vec3.create(), lightDir, 20.0);
-        const shadowCenter = vec3.fromValues(playerPos[0], 0, playerPos[2]);
+        // Fix shadow center to origin (0,0,0) to cover the whole table consistently
+        const shadowCenter = vec3.fromValues(0, 0, 0);
         vec3.add(lightPos, shadowCenter, lightPos);
-
         const lightView = mat4.lookAt(mat4.create(), lightPos, shadowCenter, [0, 1, 0]);
-        const orthoSize = 20.0;
+        // Increase ortho size to cover table (20x10) + cushions fully
+        const orthoSize = 25.0;
         const lightProj = mat4.ortho(mat4.create(), -orthoSize, orthoSize, -orthoSize, orthoSize, 1.0, 100.0);
         const lightSpaceMatrix = mat4.multiply(mat4.create(), lightProj, lightView);
-
-        const knownMeshIds = [0, 1, 3];
-
+        const knownMeshIds = [0, 1, 2, 3];
         // --- Helper to Draw Instances ---
-        const drawSceneInstances = (shader: WebGLProgram, isShadowPass: boolean) => {
+        const drawSceneInstances = (shader) => {
             const locTargetID = gl.getUniformLocation(shader, "uTargetMeshID");
-            
             const drawBatches = [
                 { buffer: this.staticInstanceBuffer, count: this.staticCount },
                 { buffer: this.instanceBuffer, count: dynamicCount }
             ];
-
             for (const batch of drawBatches) {
-                if (batch.count === 0) continue;
-                
+                if (batch.count === 0)
+                    continue;
                 gl.bindBuffer(gl.ARRAY_BUFFER, batch.buffer);
-                
                 for (const meshId of knownMeshIds) {
                     const mesh = this.meshManager.getMesh(meshId);
-                    if (!mesh) continue;
-                    
+                    if (!mesh)
+                        continue;
                     gl.bindVertexArray(mesh.vao);
                     // Re-bind attributes because buffer binding changed? 
                     // No, VAO remembers attributes but NOT the buffer binding for generic attributes?
                     // Actually, vertexAttribPointer binds the CURRENTLY bound ARRAY_BUFFER to the VAO attribute.
                     // So we MUST call bindInstanceAttributes every time we switch the instance buffer source.
                     // Note: bindInstanceAttributes will use the CURRENTLY BOUND ARRAY_BUFFER.
-                    this.bindInstanceAttributes(gl); 
-
+                    this.bindInstanceAttributes(gl);
                     gl.uniform1f(locTargetID, meshId);
-                    if (meshId === 0) gl.drawArraysInstanced(gl.TRIANGLES, 0, mesh.indexCount, batch.count);
-                    else gl.drawElementsInstanced(gl.TRIANGLES, mesh.indexCount, gl.UNSIGNED_SHORT, 0, batch.count);
+                    if (meshId === 0)
+                        gl.drawArraysInstanced(gl.TRIANGLES, 0, mesh.indexCount, batch.count);
+                    else
+                        gl.drawElementsInstanced(gl.TRIANGLES, mesh.indexCount, gl.UNSIGNED_SHORT, 0, batch.count);
                 }
             }
         };
-
         // --- Pass 1: Shadow Map ---
         gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFBO);
         gl.viewport(0, 0, this.shadowMapSize, this.shadowMapSize);
         gl.clear(gl.DEPTH_BUFFER_BIT);
         gl.useProgram(this.shadowProgram);
-        
         gl.uniformMatrix4fv(gl.getUniformLocation(this.shadowProgram, "uLightSpaceMatrix"), false, lightSpaceMatrix);
         gl.enable(gl.CULL_FACE);
-        gl.cullFace(gl.BACK); 
-
-        drawSceneInstances(this.shadowProgram, true);
-        
-        gl.cullFace(gl.BACK); 
+        gl.cullFace(gl.BACK); // Standard shadow mapping (Cull Back, Render Front)
+        drawSceneInstances(this.shadowProgram);
+        gl.cullFace(gl.BACK);
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-
         // --- Pass 2: Main Render ---
         gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-        
         const aspect = gl.canvas.width / gl.canvas.height;
         const proj = mat4.perspective(mat4.create(), 60 * Math.PI / 180, aspect, 0.1, 100.0);
         const eyeHeight = 0.5;
@@ -216,10 +257,8 @@ export class Renderer3D {
         target[2] = this.cameraPos[2] + Math.cos(this.cameraYaw) * Math.cos(this.cameraPitch);
         const view = mat4.lookAt(mat4.create(), this.cameraPos, target, [0, 1, 0]);
         const viewProj = mat4.multiply(mat4.create(), proj, view);
-
         // Update ViewProj in Rust (Wait, we can't call Rust from here. Worker must do it.)
         // But we have ViewProj here. We should return it or Worker should calculate it?
-        // Worker needs it for Culling.
         // Worker calculates logic. Renderer calculates ViewProj? 
         // Usually Renderer -> Worker: "Here is Camera Input". Worker -> Renderer: "Here is what to draw".
         // But Culling happens in Worker. So Worker needs Camera Matrix.
@@ -229,106 +268,88 @@ export class Renderer3D {
         // Worker already has `set_camera_yaw`. It needs Pos and Pitch too.
         // Or just send ViewProj matrix from Main to Worker every frame.
         // Let's do that in `main.tsx`.
-
         this.skyboxRenderer.renderSky(view, proj);
-
         gl.useProgram(this.program);
         gl.uniformMatrix4fv(gl.getUniformLocation(this.program, "uViewProj"), false, viewProj);
         gl.uniformMatrix4fv(gl.getUniformLocation(this.program, "uLightSpaceMatrix"), false, lightSpaceMatrix);
         gl.uniform3fv(gl.getUniformLocation(this.program, "uLightDir"), lightDir);
         gl.uniform3fv(gl.getUniformLocation(this.program, "uViewPos"), this.cameraPos);
-        
         const lights = [
             { pos: [2.0, 3.0, 2.0], color: [1.0, 0.0, 0.0], radius: 10.0 },
             { pos: [-2.0, 2.0, -2.0], color: [0.0, 0.0, 1.0], radius: 10.0 }
         ];
-        
         for (let i = 0; i < lights.length; i++) {
             gl.uniform3fv(gl.getUniformLocation(this.program, `uPointLights[${i}].pos`), lights[i].pos);
             gl.uniform3fv(gl.getUniformLocation(this.program, `uPointLights[${i}].color`), lights[i].color);
             gl.uniform1f(gl.getUniformLocation(this.program, `uPointLights[${i}].radius`), lights[i].radius);
         }
-
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, this.shadowMap);
         gl.uniform1i(gl.getUniformLocation(this.program, "uShadowMap"), 0);
-        
-        drawSceneInstances(this.program, false);
-        
+        drawSceneInstances(this.program);
         // Return ViewProj so main can send it to worker
-        return viewProj;
+        // Also return score/charge to update UI
+        return { viewProj, score, charge };
     }
-
-    private bindInstanceAttributes(gl: WebGL2RenderingContext) {
+    bindInstanceAttributes(gl) {
         // REMOVED: gl.bindBuffer(gl.ARRAY_BUFFER, this.instanceBuffer); 
         // We assume the correct buffer is already bound before calling this function.
-        
         const stride = 64; // 16 floats * 4 bytes
-        
         // Loc 2: Pos (3)
         gl.enableVertexAttribArray(2);
         gl.vertexAttribPointer(2, 3, gl.FLOAT, false, stride, 0);
         gl.vertexAttribDivisor(2, 1);
-
         // Loc 3: Rot (4)
         gl.enableVertexAttribArray(3);
         gl.vertexAttribPointer(3, 4, gl.FLOAT, false, stride, 12);
         gl.vertexAttribDivisor(3, 1);
-
         // Loc 4: Scale (3)
         gl.enableVertexAttribArray(4);
         gl.vertexAttribPointer(4, 3, gl.FLOAT, false, stride, 28);
         gl.vertexAttribDivisor(4, 1);
-
         // Loc 5: Color (3)
         gl.enableVertexAttribArray(5);
         gl.vertexAttribPointer(5, 3, gl.FLOAT, false, stride, 40);
         gl.vertexAttribDivisor(5, 1);
-
         // Loc 6: MeshID (1)
         gl.enableVertexAttribArray(6);
         gl.vertexAttribPointer(6, 1, gl.FLOAT, false, stride, 52);
         gl.vertexAttribDivisor(6, 1);
-
         // Loc 7: Roughness (1)
         gl.enableVertexAttribArray(7);
         gl.vertexAttribPointer(7, 1, gl.FLOAT, false, stride, 56);
         gl.vertexAttribDivisor(7, 1);
-
         // Loc 8: Metallic (1)
         gl.enableVertexAttribArray(8);
         gl.vertexAttribPointer(8, 1, gl.FLOAT, false, stride, 60);
         gl.vertexAttribDivisor(8, 1);
     }
-
-    private createProgram(vs: string, fs: string): WebGLProgram {
+    createProgram(vs, fs) {
         const gl = this.gl;
-        const program = gl.createProgram()!;
+        const program = gl.createProgram();
         const v = this.compileShader(gl.VERTEX_SHADER, vs);
         const f = this.compileShader(gl.FRAGMENT_SHADER, fs);
         gl.attachShader(program, v);
         gl.attachShader(program, f);
         gl.linkProgram(program);
         if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-            throw new Error(gl.getProgramInfoLog(program)!);
+            throw new Error(gl.getProgramInfoLog(program));
         }
         return program;
     }
-
-    private compileShader(type: number, src: string): WebGLShader {
+    compileShader(type, src) {
         const gl = this.gl;
-        const shader = gl.createShader(type)!;
+        const shader = gl.createShader(type);
         gl.shaderSource(shader, src);
         gl.compileShader(shader);
         if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-            throw new Error(gl.getShaderInfoLog(shader)!);
+            throw new Error(gl.getShaderInfoLog(shader));
         }
         return shader;
     }
 }
-
 // Helpers
-function getComponentSize(type: number): number {
+function getComponentSize(type) {
     switch (type) {
         case 5126: return 4;
         case 5123: return 2;
@@ -336,8 +357,7 @@ function getComponentSize(type: number): number {
         default: return 0;
     }
 }
-
-function getNumComponents(type: string): number {
+function getNumComponents(type) {
     switch (type) {
         case 'SCALAR': return 1;
         case 'VEC2': return 2;
@@ -346,9 +366,7 @@ function getNumComponents(type: string): number {
         default: return 0;
     }
 }
-
 // --- SHADERS ---
-
 const VS_SHADOW = `#version 300 es
 layout(location=0) in vec3 aPos;
 
@@ -384,14 +402,12 @@ void main() {
     gl_Position = uLightSpaceMatrix * model * vec4(aPos, 1.0);
 }
 `;
-
 const FS_SHADOW = `#version 300 es
 precision mediump float;
 void main() {
     // Depth is written automatically
 }
 `;
-
 const VS_SOURCE = `#version 300 es
 layout(location=0) in vec3 aPos;
 layout(location=1) in vec3 aNormal;
@@ -448,7 +464,6 @@ void main() {
     vFragPosLightSpace = uLightSpaceMatrix * worldPos;
 }
 `;
-
 const FS_SOURCE = `#version 300 es
 precision mediump float;
 
@@ -477,7 +492,9 @@ float ShadowCalculation(vec4 fragPosLightSpace, vec3 normal, vec3 lightDir) {
     projCoords = projCoords * 0.5 + 0.5;
     if(projCoords.z > 1.0) return 0.0;
     
-    float bias = max(0.002 * (1.0 - dot(normal, lightDir)), 0.0002); // Reduced bias for higher res
+    // Bias: Increased slightly for standard back-face culling to prevent acne
+    // But kept relatively small because resolution is high (4096)
+    float bias = max(0.002 * (1.0 - dot(normal, lightDir)), 0.0002); 
     float shadow = 0.0;
     vec2 texelSize = 1.0 / vec2(textureSize(uShadowMap, 0));
     

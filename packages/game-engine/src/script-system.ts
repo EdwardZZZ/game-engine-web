@@ -1,16 +1,18 @@
 
+import { GameEngine } from 'game-engine-web';
+
 // Base class for User Scripts (Unity MonoBehaviour style)
 export class MonoBehaviour {
     public entityId: number;
-    public game: any;
+    public game: GameEngine;
 
-    constructor(entityId: number, game: any) {
+    constructor(entityId: number, game: GameEngine) {
         this.entityId = entityId;
         this.game = game;
     }
 
     start() {}
-    update(dt: number) {}
+    update(_dt: number) {}
 
     // --- API Wrappers ---
     get transform() {
@@ -29,8 +31,10 @@ export class MonoBehaviour {
 }
 
 // --- Script Registry ---
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const ScriptRegistry: Record<string, any> = {};
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function registerScript(name: string, cls: any) {
     ScriptRegistry[name] = cls;
 }
@@ -38,9 +42,9 @@ export function registerScript(name: string, cls: any) {
 // --- System ---
 export class ScriptSystem {
     private scripts: Map<number, MonoBehaviour> = new Map();
-    private game: any;
+    private game: GameEngine;
 
-    constructor(game: any) {
+    constructor(game: GameEngine) {
         this.game = game;
     }
 

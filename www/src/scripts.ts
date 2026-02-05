@@ -1,16 +1,14 @@
-import { MonoBehaviour, registerScript } from './script-system';
+import { MonoBehaviour, registerScript } from 'game-engine-sdk';
 
 // --- Demo Scripts ---
 export class Rotator extends MonoBehaviour {
     private speed: number = 2.0;
     private angle: number = 0.0;
     private radius: number = 3.0;
-    private center: {x:number, z:number} = {x:0, z:0};
 
     start() {
         console.log(`Rotator started on Entity ${this.entityId}`);
         const pos = this.transform.position;
-        this.center = { x: pos.x, z: pos.z };
         if (pos.x * pos.x + pos.z * pos.z < 1.0) {
             this.radius = 0;
         } else {
