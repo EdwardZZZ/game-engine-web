@@ -23,6 +23,8 @@ pub struct GameEngine {
     input_shoot: bool, // Space key currently pressed?
     is_focused: bool,  // Is the game window focused?
     charge_level: f32, // 0.0 to 1.0
+    hit_x: f32,        // -1.0 to 1.0 (Left/Right on ball)
+    hit_y: f32,        // -1.0 to 1.0 (Down/Up on ball)
     
     // Game State
     score: u32,
@@ -76,7 +78,7 @@ impl GameEngine {
                 scale: bed_size, 
                 ..Default::default()
             },
-            Renderable { mesh_id: 0, color: Vec3::new(0.1, 0.6, 0.2), is_static: true }, // Green
+            Renderable { mesh_id: 0, color: Vec3::new(0.1, 0.6, 0.2), is_static: true, texture_id: 0 }, // Green
             Material { roughness: 0.8, metallic: 0.0, ..Default::default() },
             PhysicsBody { handle: bed_handle },
             ColliderInfo { typ: EditorColliderType::Cuboid, is_trigger: false },
@@ -102,7 +104,7 @@ impl GameEngine {
             
             world.spawn((
                 Transform { position: pos, scale: size, ..Default::default() },
-                Renderable { mesh_id: 0, color: Vec3::new(0.05, 0.4, 0.1), is_static: true },
+                Renderable { mesh_id: 0, color: Vec3::new(0.05, 0.4, 0.1), is_static: true, texture_id: 0 },
                 Material { roughness: 0.5, metallic: 0.0, ..Default::default() },
                 PhysicsBody { handle },
                 ColliderInfo { typ: EditorColliderType::Cuboid, is_trigger: false },
@@ -167,7 +169,7 @@ impl GameEngine {
                     scale: Vec3::new(pocket_radius_scale, 0.05, pocket_radius_scale), // Flat disk
                     ..Default::default() 
                 },
-                Renderable { mesh_id: pocket_mesh_id, color: pocket_color, is_static: true },
+                Renderable { mesh_id: pocket_mesh_id, color: pocket_color, is_static: true, texture_id: 0 },
                 Material { roughness: 0.9, metallic: 0.0, ..Default::default() },
                 // No physics body, just visual. Logic handles falling.
             ));
@@ -193,7 +195,7 @@ impl GameEngine {
                 scale: Vec3::new(0.04, cue_length, 0.04), 
                 ..Default::default()
             },
-            Renderable { mesh_id: 2, color: Vec3::new(0.6, 0.4, 0.2), is_static: false }, // Brown wood
+            Renderable { mesh_id: 2, color: Vec3::new(0.6, 0.4, 0.2), is_static: false, texture_id: 0 }, // Brown wood
             Material { roughness: 0.3, metallic: 0.0, ..Default::default() },
             // No PhysicsBody, it's a ghost object controlled by logic
         ));
@@ -201,7 +203,7 @@ impl GameEngine {
         let ball_radius = 0.3;
         let ball_mass = 1.0; 
         
-        let mut create_ball = |x: f32, z: f32, color: Vec3| -> RigidBodyHandle {
+        let mut create_ball = |x: f32, z: f32, color: Vec3, texture_id: u32| -> RigidBodyHandle {
             let body = RigidBodyBuilder::dynamic()
                 .translation(vector![x, ball_radius + 0.01, z]) 
                 .linear_damping(0.5) 
@@ -222,7 +224,7 @@ impl GameEngine {
                     scale: Vec3::splat(ball_radius * 2.0), 
                     ..Default::default() 
                 },
-                Renderable { mesh_id: 1, color, is_static: false },
+                Renderable { mesh_id: 1, color, is_static: false, texture_id },
                 Material { roughness: 0.1, metallic: 0.1, ..Default::default() }, 
                 PhysicsBody { handle },
                 ColliderInfo { typ: EditorColliderType::Sphere, is_trigger: false },
@@ -230,8 +232,8 @@ impl GameEngine {
             handle
         };
 
-        // White Ball (Cue Ball)
-        let white_ball_handle = create_ball(0.0, 5.0, Vec3::new(0.95, 0.95, 0.95));
+        // White Ball (Cue Ball) - Texture ID 0 (Default)
+        let white_ball_handle = create_ball(0.0, 5.0, Vec3::new(0.95, 0.95, 0.95), 0);
 
         // Rack of Balls (Triangle) at z = -5.0
         let start_z = -5.0;
@@ -263,7 +265,12 @@ impl GameEngine {
                 } else {
                     colors[color_idx % 7]
                 };
-                create_ball(x, row_z, color);
+
+                // Red Ball (First one) - Texture ID 0 (Default)
+                // We reverted the label assignment
+                let texture_id = 0;
+
+                create_ball(x, row_z, color, texture_id);
                 color_idx += 1;
             }
         }
@@ -282,7 +289,7 @@ impl GameEngine {
 
         let player_entity = world.spawn((
             Transform::default(),
-            Renderable { mesh_id: 999, color: Vec3::ZERO, is_static: false }, // Invisible
+            Renderable { mesh_id: 999, color: Vec3::ZERO, is_static: false, texture_id: 0 }, // Invisible
             PhysicsBody { handle: player_handle },
             CharacterController { speed: 10.0 },
             ColliderInfo { typ: EditorColliderType::Sphere, is_trigger: false },
@@ -303,6 +310,8 @@ impl GameEngine {
             charge_level: 0.0,
             input_x: 0.0,
             input_z: 0.0,
+            hit_x: 0.0,
+            hit_y: 0.0,
             score: 0,
             camera_yaw: std::f32::consts::PI,
             accumulator: 0.0,
@@ -330,6 +339,11 @@ impl GameEngine {
 
     pub fn set_camera_yaw(&mut self, yaw: f32) {
         self.camera_yaw = yaw;
+    }
+
+    pub fn set_hit_position(&mut self, x: f32, y: f32) {
+        self.hit_x = x;
+        self.hit_y = y;
     }
 
     pub fn handle_input(&mut self, key: &str, pressed: bool) {
@@ -380,10 +394,40 @@ impl GameEngine {
                     if let Some(rb) = self.rigid_body_set.get_mut(white_handle) {
                         // Shoot in camera direction
                         let forward = Vec3::new(self.camera_yaw.sin(), 0.0, self.camera_yaw.cos());
+                        let right = Vec3::new(self.camera_yaw.cos(), 0.0, -self.camera_yaw.sin());
+                        let up = Vec3::new(0.0, 1.0, 0.0);
+                        
+                        // Calculate offset from center
+                        let ball_radius = 0.3; 
+                        
+                        // hit_x, hit_y are -1 to 1.
+                        let hx = self.hit_x.clamp(-0.9, 0.9);
+                        let hy = self.hit_y.clamp(-0.9, 0.9);
+                        
+                        let offset_right = right * (hx * ball_radius);
+                        let offset_up = up * (hy * ball_radius);
+                        
+                        // The 'depth' part of the hit point on the sphere surface (back of the ball)
+                        // We assume we hit the back half.
+                        let r2 = ball_radius * ball_radius;
+                        let dx2 = (hx * ball_radius).powi(2);
+                        let dy2 = (hy * ball_radius).powi(2);
+                        let dz = (r2 - dx2 - dy2).max(0.0).sqrt();
+                        
+                        let offset_back = -forward * dz;
+                        
+                        let hit_point_rel = offset_right + offset_up + offset_back;
+                        
                         // Apply impulse
                         let max_impulse = 40.0;
-                        let impulse = max_impulse * self.charge_level;
-                        rb.apply_impulse(vector![forward.x * impulse, 0.0, forward.z * impulse], true);
+                        let impulse_mag = max_impulse * self.charge_level;
+                        let impulse_vec = forward * impulse_mag;
+                        
+                        let offset = vector![hit_point_rel.x, hit_point_rel.y, hit_point_rel.z];
+                        let p_vec = rb.translation() + offset;
+                        let p = Point::new(p_vec.x, p_vec.y, p_vec.z);
+
+                        rb.apply_impulse_at_point(vector![impulse_vec.x, impulse_vec.y, impulse_vec.z], p, true);
                     }
                 }
                 self.charge_level = 0.0; // Reset
@@ -688,13 +732,14 @@ impl GameEngine {
             buffer.extend_from_slice(&color.to_array());
             buffer.push(rend.mesh_id as f32);
             
-            let (roughness, metallic) = if let Ok(m) = self.world.get::<&Material>(e) {
-                (m.roughness, m.metallic)
+            let roughness = if let Ok(m) = self.world.get::<&Material>(e) {
+                m.roughness
             } else {
-                (0.5, 0.0)
+                0.5
             };
             buffer.push(roughness);
-            buffer.push(metallic);
+            // Metallic field repurposed as Texture ID
+            buffer.push(rend.texture_id as f32);
             
             *count_ptr += 1.0;
         }

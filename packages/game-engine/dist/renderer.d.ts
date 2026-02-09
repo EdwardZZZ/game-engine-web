@@ -8,10 +8,13 @@ export declare class Renderer3D {
     private instanceBuffer;
     private staticInstanceBuffer;
     private staticCount;
+    private labelTextureArray;
     private shadowFBO;
     private shadowMap;
     private shadowMapSize;
     constructor(canvas: HTMLCanvasElement);
+    setTextureArray(texture: WebGLTexture): void;
+    createTextureArray(layers: (HTMLCanvasElement | HTMLImageElement | null)[]): WebGLTexture;
     private loadModel;
     resize(width: number, height: number): void;
     cameraPos: vec3;

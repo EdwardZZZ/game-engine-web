@@ -32,6 +32,7 @@ pub struct Renderable {
     pub mesh_id: u32,
     pub color: Vec3,
     pub is_static: bool,
+    pub texture_id: u32, // 0: None/Default, 1+: Texture Layer Index
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]

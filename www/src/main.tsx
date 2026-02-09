@@ -47,6 +47,63 @@ const Toolbar = ({ onSave, onLoad }: any) => {
     );
 };
 
+const HitPositionSelector = ({ onUpdate }: { onUpdate: (x: number, y: number) => void }) => {
+    const [hitPos, setHitPos] = useState({ x: 0, y: 0 });
+    const radius = 40;
+    
+    const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        const centerX = rect.width / 2;
+        const centerY = rect.height / 2;
+        
+        let x = (e.clientX - rect.left - centerX) / (radius);
+        let y = (e.clientY - rect.top - centerY) / (radius);
+        
+        // Clamp to circle
+        const dist = Math.sqrt(x*x + y*y);
+        if (dist > 1) {
+            x /= dist;
+            y /= dist;
+        }
+        
+        setHitPos({ x, y });
+        // Invert Y for engine (Screen Y is down, Engine Y is up)
+        onUpdate(x, -y);
+    };
+
+    return (
+        <div style={{
+            position: 'absolute', bottom: 20, right: 20,
+            width: `${radius * 2}px`, height: `${radius * 2}px`,
+            background: 'rgba(255, 255, 255, 0.8)',
+            borderRadius: '50%',
+            border: '2px solid #333',
+            pointerEvents: 'auto',
+            cursor: 'crosshair',
+            boxShadow: '0 0 10px rgba(0,0,0,0.5)'
+        }} onClick={handleClick} title="Click to set cue ball hit position (Spin)">
+            {/* Crosshair lines */}
+            <div style={{
+                position: 'absolute', top: '50%', left: 0, width: '100%', height: '1px', background: '#ccc'
+            }} />
+            <div style={{
+                position: 'absolute', left: '50%', top: 0, width: '1px', height: '100%', background: '#ccc'
+            }} />
+            
+            {/* Hit Marker */}
+            <div style={{
+                position: 'absolute',
+                top: '50%', left: '50%',
+                width: '8px', height: '8px',
+                background: 'red',
+                borderRadius: '50%',
+                transform: `translate(-50%, -50%) translate(${hitPos.x * radius}px, ${hitPos.y * radius}px)`,
+                pointerEvents: 'none'
+            }} />
+        </div>
+    );
+};
+
 const Editor = () => {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const workerRef = useRef<Worker | null>(null);
@@ -69,6 +126,50 @@ const Editor = () => {
         // 1. Setup Renderer (Main Thread)
         const r = new Renderer3D(canvasRef.current);
         rendererRef.current = r;
+
+        // --- Generate and Upload Textures ---
+        const createLabelTexture = (text: string | null, bgColor: string, textColor: string) => {
+            const width = 256;
+            const height = 256;
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d')!;
+            
+            // Background
+            ctx.fillStyle = bgColor;
+            ctx.fillRect(0, 0, width, height);
+            
+            // Text
+            if (text) {
+                ctx.fillStyle = textColor;
+                ctx.font = 'bold 100px Arial';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                
+                // Flip Y manually for texture upload consistency if needed
+                // But since we use texImage2D/texSubImage3D, the orientation depends on UNPACK_FLIP_Y_WEBGL.
+                // Renderer3D default doesn't set it, so (0,0) is bottom-left.
+                // Canvas (0,0) is top-left. So image is upside down in WebGL.
+                // We flip it here.
+                ctx.translate(0, height);
+                ctx.scale(1, -1);
+
+                // Draw centered
+                ctx.translate(width/2, height/2);
+                ctx.scale(1, -1); // Flip text back so it reads correctly
+                ctx.fillText(text, 0, 0);
+            }
+            return canvas;
+        };
+
+        const tex0 = createLabelTexture(null, '#FFFFFF', '#000000'); // Default White
+        // Removed GDP/XLP textures as per request
+        // const tex1 = createLabelTexture('GDP', '#FFFFFF', '#000000'); // White Ball
+        // const tex2 = createLabelTexture('XLP', '#FF0000', '#FFFFFF'); // Red Ball
+
+        const textureArray = r.createTextureArray([tex0]); // Only one default layer
+        r.setTextureArray(textureArray);
 
         // Track focus state
         const handleFocus = () => {
@@ -160,6 +261,10 @@ const Editor = () => {
         canvasRef.current?.requestPointerLock();
     };
 
+    const updateHitPos = (x: number, y: number) => {
+        workerRef.current?.postMessage({ type: 'set_hit_position', payload: { x, y } });
+    };
+
     // Memoize the scene view to prevent React from re-rendering/touching the canvas DOM
     // during UI updates. This eliminates flickering caused by React reconciliation.
     const sceneView = useMemo(() => (
@@ -201,6 +306,7 @@ const Editor = () => {
                         POWER
                     </div>
                 )}
+                <HitPositionSelector onUpdate={updateHitPos} />
             </div>
 
             <Hierarchy />

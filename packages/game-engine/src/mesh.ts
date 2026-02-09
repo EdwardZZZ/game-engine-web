@@ -10,6 +10,7 @@ export class Mesh {
         positions: Float32Array, 
         normals: Float32Array, 
         indices?: Uint16Array,
+        uvs?: Float32Array, // UVs (Loc 9)
         joints?: Uint16Array, // JOINTS_0 (4 bones per vertex)
         weights?: Float32Array // WEIGHTS_0 (4 weights per vertex)
     ) {
@@ -30,6 +31,18 @@ export class Mesh {
         gl.bufferData(gl.ARRAY_BUFFER, normals, gl.STATIC_DRAW);
         gl.enableVertexAttribArray(1);
         gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
+
+        // UVs (Loc 9) - New!
+        if (uvs) {
+            const vboUV = gl.createBuffer()!;
+            gl.bindBuffer(gl.ARRAY_BUFFER, vboUV);
+            gl.bufferData(gl.ARRAY_BUFFER, uvs, gl.STATIC_DRAW);
+            gl.enableVertexAttribArray(9);
+            gl.vertexAttribPointer(9, 2, gl.FLOAT, false, 0, 0);
+        } else {
+            gl.disableVertexAttribArray(9);
+            gl.vertexAttrib2f(9, 0, 0);
+        }
 
         // Joints (Loc 10) - New!
         if (joints) {
@@ -93,8 +106,8 @@ export class MeshManager {
         return this.meshes.get(id);
     }
 
-    addMesh(id: number, positions: Float32Array, normals: Float32Array, indices?: Uint16Array, joints?: Uint16Array, weights?: Float32Array) {
-        const mesh = new Mesh(this.gl, id, positions, normals, indices, joints, weights);
+    addMesh(id: number, positions: Float32Array, normals: Float32Array, indices?: Uint16Array, uvs?: Float32Array, joints?: Uint16Array, weights?: Float32Array) {
+        const mesh = new Mesh(this.gl, id, positions, normals, indices, uvs, joints, weights);
         this.meshes.set(id, mesh);
     }
 
@@ -106,12 +119,14 @@ export class MeshManager {
 
         // Mesh 1: Sphere (Procedural)
         const sphereData = getSphereData(0.5, 32, 32);
-        this.addMesh(1, sphereData.positions, sphereData.normals, sphereData.indices);
+        this.addMesh(1, sphereData.positions, sphereData.normals, sphereData.indices, sphereData.uvs);
 
         // Mesh 2: Cylinder (Procedural) - For Cue Stick
         // Radius 0.05, Height 1.0 (Unit height, scale in engine)
         const cylinderData = getCylinderData(0.5, 0.5, 1.0, 16); 
         this.addMesh(2, cylinderData.positions, cylinderData.normals, cylinderData.indices);
+        
+        // Mesh 3 is reserved for Duck (loaded later)
     }
 }
 
@@ -197,6 +212,7 @@ function getCubeData() {
 function getSphereData(radius: number, widthSegments: number, heightSegments: number) {
     const positions: number[] = [];
     const normals: number[] = [];
+    const uvs: number[] = [];
     const indices: number[] = [];
 
     for (let y = 0; y <= heightSegments; y++) {
@@ -220,6 +236,9 @@ function getSphereData(radius: number, widthSegments: number, heightSegments: nu
             // Normal is normalized position for sphere at origin
             const len = Math.sqrt(px*px + py*py + pz*pz);
             normals.push(px/len, py/len, pz/len);
+
+            // UVs
+            uvs.push(u, v);
         }
     }
 
@@ -238,6 +257,7 @@ function getSphereData(radius: number, widthSegments: number, heightSegments: nu
     return {
         positions: new Float32Array(positions),
         normals: new Float32Array(normals),
+        uvs: new Float32Array(uvs),
         indices: new Uint16Array(indices)
     };
 }

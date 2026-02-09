@@ -14,6 +14,9 @@ export class Renderer3D {
     private staticInstanceBuffer: WebGLBuffer;
     private staticCount = 0;
     
+    // Texture Array for Ball Labels
+    private labelTextureArray: WebGLTexture;
+
     // Shadow Map Resources
     private shadowFBO: WebGLFramebuffer;
     private shadowMap: WebGLTexture;
@@ -31,6 +34,9 @@ export class Renderer3D {
         this.instanceBuffer = gl.createBuffer()!;
         this.staticInstanceBuffer = gl.createBuffer()!;
         
+        // Setup Label Textures - Default placeholder (will be replaced by setTextureArray)
+        this.labelTextureArray = gl.createTexture()!; // Placeholder
+
         // Setup Shadow Map
         this.shadowMap = gl.createTexture()!;
         gl.bindTexture(gl.TEXTURE_2D, this.shadowMap);
@@ -55,10 +61,50 @@ export class Renderer3D {
         this.loadModel();
     }
 
+    public setTextureArray(texture: WebGLTexture) {
+        this.labelTextureArray = texture;
+    }
+
+    public createTextureArray(layers: (HTMLCanvasElement | HTMLImageElement | null)[]): WebGLTexture {
+        const gl = this.gl;
+        const texture = gl.createTexture()!;
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, texture);
+
+        const width = 256;
+        const height = 256;
+        const layerCount = layers.length;
+
+        // Allocate storage
+        gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, width, height, layerCount);
+
+        layers.forEach((layer, i) => {
+            if (layer) {
+                // Upload canvas/image
+                gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, width, height, 1, gl.RGBA, gl.UNSIGNED_BYTE, layer);
+            } else {
+                // White default
+                const canvas = document.createElement('canvas');
+                canvas.width = width;
+                canvas.height = height;
+                const ctx = canvas.getContext('2d')!;
+                ctx.fillStyle = '#FFFFFF';
+                ctx.fillRect(0, 0, width, height);
+                gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, width, height, 1, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+            }
+        });
+
+        gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.REPEAT);
+        gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+        return texture;
+    }
+
     private async loadModel() {
         const loader = new GltfLoader();
         try {
-            // RESTORE: Load Duck instead of Fox
+            // Load Duck model
             const asset = await loader.load('https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/master/2.0/Duck/glTF-Binary/Duck.glb');
             const gltf = asset.gltf;
             const mesh = gltf.meshes![0];
@@ -140,6 +186,8 @@ export class Renderer3D {
         const playerPos = [dynamicData[3], dynamicData[4], dynamicData[5]];
         
         const rawDynamic = dynamicData.subarray(6); // Skip metadata
+
+        // --- No more hacks! Texture Index is now passed from Rust engine via "Metallic" slot ---
         
         gl.bindBuffer(gl.ARRAY_BUFFER, this.instanceBuffer);
         gl.bufferData(gl.ARRAY_BUFFER, rawDynamic, gl.DYNAMIC_DRAW);
@@ -242,6 +290,11 @@ export class Renderer3D {
         gl.uniform3fv(gl.getUniformLocation(this.program, "uLightDir"), lightDir);
         gl.uniform3fv(gl.getUniformLocation(this.program, "uViewPos"), this.cameraPos);
         
+        // Bind Label Texture Array
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.labelTextureArray);
+        gl.uniform1i(gl.getUniformLocation(this.program, "uAlbedoMap"), 1);
+
         const lights = [
             { pos: [2.0, 3.0, 2.0], color: [1.0, 0.0, 0.0], radius: 10.0 },
             { pos: [-2.0, 2.0, -2.0], color: [0.0, 0.0, 1.0], radius: 10.0 }
@@ -300,7 +353,7 @@ export class Renderer3D {
         gl.vertexAttribPointer(7, 1, gl.FLOAT, false, stride, 56);
         gl.vertexAttribDivisor(7, 1);
 
-        // Loc 8: Metallic (1)
+        // Loc 8: Metallic (1) -> USED AS TEXTURE INDEX
         gl.enableVertexAttribArray(8);
         gl.vertexAttribPointer(8, 1, gl.FLOAT, false, stride, 60);
         gl.vertexAttribDivisor(8, 1);
@@ -400,6 +453,7 @@ void main() {
 const VS_SOURCE = `#version 300 es
 layout(location=0) in vec3 aPos;
 layout(location=1) in vec3 aNormal;
+layout(location=9) in vec2 aUV;
 
 layout(location=2) in vec3 aInstancePos;
 layout(location=3) in vec4 aInstanceRot;
@@ -407,7 +461,7 @@ layout(location=4) in vec3 aInstanceScale;
 layout(location=5) in vec3 aColor;
 layout(location=6) in float aMeshID;
 layout(location=7) in float aRoughness;
-layout(location=8) in float aMetallic;
+layout(location=8) in float aMetallic; // Used as Texture Index
 
 uniform mat4 uViewProj;
 uniform mat4 uLightSpaceMatrix;
@@ -418,7 +472,8 @@ out vec3 vNormal;
 out vec3 vFragPos;
 out vec4 vFragPosLightSpace;
 out float vRoughness;
-out float vMetallic;
+out float vTexIndex;
+out vec2 vUV;
 
 mat4 buildModel(vec3 t, vec4 r, vec3 s) {
     float x = r.x, y = r.y, z = r.z, w = r.w;
@@ -449,24 +504,28 @@ void main() {
     vColor = aColor;
     vNormal = mat3(model) * aNormal; 
     vRoughness = aRoughness;
-    vMetallic = aMetallic;
+    vTexIndex = aMetallic;
+    vUV = aUV;
     vFragPosLightSpace = uLightSpaceMatrix * worldPos;
 }
 `;
 
 const FS_SOURCE = `#version 300 es
 precision mediump float;
+precision mediump sampler2DArray;
 
 in vec3 vColor;
 in vec3 vNormal;
 in vec3 vFragPos;
 in vec4 vFragPosLightSpace;
 in float vRoughness;
-in float vMetallic;
+in float vTexIndex;
+in vec2 vUV;
 
 uniform vec3 uLightDir;
 uniform vec3 uViewPos;
 uniform mediump sampler2DShadow uShadowMap;
+uniform mediump sampler2DArray uAlbedoMap; // Layer 0: Default, 1: GDP, 2: XLP
 
 struct PointLight {
     vec3 pos;
@@ -507,12 +566,41 @@ void main() {
     vec3 halfwayDir = normalize(lightDir + viewDir);
     float shadow = ShadowCalculation(vFragPosLightSpace, normal, lightDir);
     
-    vec3 ambient = 0.1 * vColor;
+    // Texture Sampling
+    vec4 texColor = texture(uAlbedoMap, vec3(vUV, vTexIndex));
+    
+    // Mix texture with instance color
+    // If TexIndex is 0 (Pure White Texture), result is vColor.
+    // If TexIndex is 1 or 2 (Label), we want the texture to dominate or multiply?
+    // Our labels have colored backgrounds. So we should probably just multiply.
+    // Layer 0 is white, so 1.0 * vColor = vColor.
+    // Layer 1 is White BG + Text. 1.0 * vColor = vColor (which is white for white ball).
+    // Layer 2 is Red BG + Text. Red * Red Ball Color = Red.
+    // BUT: If the label texture has black text, multiplying by white color -> black text.
+    // If label texture has white text on red bg, multiplying by red color -> red text on red bg? No.
+    // Red Ball Color is (1, 0, 0).
+    // XLP Texture: Red BG (1, 0, 0), White Text (1, 1, 1).
+    // (1, 0, 0) * (1, 0, 0) = (1, 0, 0) -> Red BG.
+    // (1, 1, 1) * (1, 0, 0) = (1, 0, 0) -> RED TEXT! Invisible!
+    
+    // Fix: If TexIndex > 0.5, we should ignore vColor (or use it tint-only if we designed texture to be grayscale).
+    // But since we generated colored textures for labels, we should just use texColor directly for those.
+    
+    vec3 albedo;
+    if (vTexIndex > 0.5) {
+        albedo = texColor.rgb;
+    } else {
+        albedo = vColor * texColor.rgb;
+    }
+
+    vec3 ambient = 0.1 * albedo;
     float diff = max(dot(normal, lightDir), 0.0);
-    vec3 diffuse = diff * vColor * (1.0 - vMetallic);
+    // Metallic assumed 0 for balls
+    vec3 diffuse = diff * albedo; 
+    
     float shininess = (1.0 - vRoughness) * 128.0;
     float spec = pow(max(dot(normal, halfwayDir), 0.0), shininess);
-    vec3 specularColor = mix(vec3(0.04), vColor, vMetallic);
+    vec3 specularColor = vec3(0.3); // Fixed specular for plastic balls
     vec3 specular = spec * specularColor;
     
     vec3 result = ambient + (1.0 - shadow) * (diffuse + specular);
@@ -526,7 +614,7 @@ void main() {
             vec3 plHalfway = normalize(plDir + viewDir);
             float plDiff = max(dot(normal, plDir), 0.0);
             float plSpec = pow(max(dot(normal, plHalfway), 0.0), shininess);
-            vec3 plDiffuse = plDiff * vColor * uPointLights[i].color;
+            vec3 plDiffuse = plDiff * albedo * uPointLights[i].color;
             vec3 plSpecular = plSpec * specularColor * uPointLights[i].color;
             result += (plDiffuse + plSpecular) * att;
         }

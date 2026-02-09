@@ -23,6 +23,9 @@ export function bootstrapGameWorker(registerScripts: () => void) {
             case 'set_camera_yaw':
                 game.set_camera_yaw(payload.yaw);
                 break;
+            case 'set_hit_position':
+                game.set_hit_position(payload.x, payload.y);
+                break;
             case 'update_view_proj':
                 if (payload.mat) {
                      game.set_view_proj(payload.mat);
